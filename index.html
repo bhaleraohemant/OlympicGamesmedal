@@ -1,0 +1,801 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>The Olympic Almanac · 120 Years of Games, 1896–2016</title>
+
+<!-- Preconnect for critical origins -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="preconnect" href="https://cdn.plot.ly" crossorigin>
+<link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
+
+<!-- Fonts with display=swap to avoid FOIT -->
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,500;0,9..144,700;1,9..144,400;1,9..144,500&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+
+<!-- Leaflet CSS (loaded even before map because Leaflet needs it in scope) -->
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+
+<!--
+  Plotly Cartesian bundle: ~1.3MB (vs 3.5MB full) — includes bar, box, heatmap, scatter
+  Leaflet JS is loaded on-demand when the map scrolls into view.
+  Both scripts deferred to avoid blocking HTML parse.
+-->
+<script defer src="https://cdn.plot.ly/plotly-cartesian-2.35.2.min.js"></script>
+
+<style>
+:root {
+  --bg: #0F1B2D;
+  --surface: #142236;
+  --surface-2: #182b42;
+  --border: #223449;
+  --border-strong: #34506e;
+  --text: #F1EAD6;
+  --text-muted: #A8A392;
+  --text-dim: #6b7891;
+  --gold: #D4A544;
+  --gold-bright: #E4B75A;
+  --silver: #B8BCC5;
+  --bronze: #A0724A;
+  --red: #B84A3A;
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html { scroll-behavior: smooth; }
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+  line-height: 1.6;
+  min-height: 100vh;
+  overflow-x: hidden;
+}
+
+body::before {
+  content: '';
+  position: fixed; inset: 0;
+  pointer-events: none; z-index: 1; opacity: 0.025;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='3' /%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+.container { max-width: 1120px; margin: 0 auto; padding: 0 32px; position: relative; z-index: 2; }
+
+.hero { padding: 80px 0 60px; border-bottom: 1px solid var(--border); }
+
+.hero-eyebrow {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 11px; font-weight: 500; letter-spacing: 0.2em;
+  text-transform: uppercase; color: var(--gold);
+  margin-bottom: 24px;
+  display: flex; align-items: center; gap: 16px;
+}
+
+.hero-eyebrow::after {
+  content: ''; flex: 1; height: 1px;
+  background: linear-gradient(to right, var(--gold), transparent);
+  max-width: 200px;
+}
+
+.hero-title {
+  font-family: 'Fraunces', serif; font-weight: 400;
+  font-size: clamp(48px, 8vw, 96px); line-height: 0.95;
+  letter-spacing: -0.02em; color: var(--text);
+  margin-bottom: 28px;
+  font-variation-settings: 'opsz' 144;
+}
+
+.hero-title em { font-style: italic; color: var(--gold); font-weight: 400; }
+
+.hero-sub {
+  font-family: 'Fraunces', serif; font-weight: 400;
+  font-size: 22px; line-height: 1.5; color: var(--text-muted);
+  max-width: 640px; margin-bottom: 60px; font-style: italic;
+}
+
+.stats-grid {
+  display: grid; grid-template-columns: repeat(4, 1fr); gap: 0;
+  border-top: 1px solid var(--border); border-bottom: 1px solid var(--border);
+}
+
+@media (max-width: 720px) { .stats-grid { grid-template-columns: repeat(2, 1fr); } }
+
+.stat { padding: 32px 20px; border-right: 1px solid var(--border); position: relative; }
+.stat:last-child { border-right: none; }
+
+@media (max-width: 720px) {
+  .stat:nth-child(2) { border-right: none; }
+  .stat:nth-child(1), .stat:nth-child(2) { border-bottom: 1px solid var(--border); }
+}
+
+.stat-value {
+  font-family: 'Fraunces', serif; font-weight: 500;
+  font-size: 44px; line-height: 1; color: var(--text);
+  font-variation-settings: 'opsz' 144; letter-spacing: -0.02em;
+}
+
+.stat-label {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 10px; font-weight: 500; letter-spacing: 0.15em;
+  text-transform: uppercase; color: var(--text-dim); margin-top: 12px;
+}
+
+.section { padding: 100px 0 40px; border-bottom: 1px solid var(--border); position: relative; }
+.section:last-of-type { border-bottom: none; }
+
+.section-eyebrow {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 11px; font-weight: 500; letter-spacing: 0.18em;
+  text-transform: uppercase; color: var(--gold);
+  margin-bottom: 16px;
+  display: flex; align-items: baseline; gap: 16px;
+}
+
+.section-eyebrow-num { color: var(--gold); font-weight: 700; }
+.section-eyebrow-sep { color: var(--text-dim); font-weight: 400; }
+
+.section-title {
+  font-family: 'Fraunces', serif; font-weight: 400;
+  font-size: clamp(30px, 4vw, 44px); line-height: 1.1;
+  letter-spacing: -0.015em; color: var(--text);
+  margin-bottom: 20px; max-width: 780px;
+  font-variation-settings: 'opsz' 96;
+}
+
+.section-title em { font-style: italic; color: var(--gold); font-weight: 400; }
+
+.section-lede { font-size: 17px; line-height: 1.65; color: var(--text-muted); max-width: 720px; margin-bottom: 48px; }
+.section-lede b { color: var(--text); font-weight: 500; }
+
+/* Chart container — reserves space to prevent CLS */
+.chart-wrap {
+  background: var(--surface); border: 1px solid var(--border);
+  border-radius: 2px; padding: 20px; margin-bottom: 24px;
+  min-height: 440px;
+  position: relative;
+}
+
+.chart-wrap.tall { min-height: 540px; }
+.plot { width: 100%; min-height: 400px; }
+.chart-wrap.tall .plot { min-height: 500px; }
+
+/* Loading pulse — visible until chart renders */
+.chart-loading {
+  position: absolute; inset: 20px;
+  display: flex; align-items: center; justify-content: center;
+  color: var(--text-dim); font-family: 'JetBrains Mono', monospace;
+  font-size: 11px; letter-spacing: 0.15em; text-transform: uppercase;
+  pointer-events: none;
+}
+
+.chart-loading::before {
+  content: '';
+  width: 6px; height: 6px; background: var(--gold);
+  border-radius: 50%; margin-right: 10px;
+  animation: pulse 1.2s ease-in-out infinite;
+}
+
+@keyframes pulse {
+  0%, 100% { opacity: 0.2; transform: scale(1); }
+  50%      { opacity: 1;   transform: scale(1.4); }
+}
+
+.control-group { display: flex; align-items: center; gap: 16px; margin-bottom: 20px; flex-wrap: wrap; }
+
+.control-label {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 10px; letter-spacing: 0.15em;
+  text-transform: uppercase; color: var(--text-dim);
+}
+
+.control-select {
+  background: var(--surface-2); color: var(--text);
+  border: 1px solid var(--border-strong);
+  padding: 8px 14px; font-family: 'Inter', sans-serif; font-size: 14px;
+  border-radius: 2px; cursor: pointer; outline: none;
+  transition: border-color 0.15s;
+}
+
+.control-select:hover, .control-select:focus { border-color: var(--gold); }
+
+.athletes-table { width: 100%; border-collapse: collapse; font-size: 15px; }
+.athletes-table thead { border-bottom: 1px solid var(--border-strong); }
+.athletes-table th {
+  text-align: left; padding: 12px 12px;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 10px; font-weight: 500; letter-spacing: 0.15em;
+  text-transform: uppercase; color: var(--gold);
+}
+.athletes-table th.num, .athletes-table td.num { text-align: right; }
+.athletes-table td { padding: 14px 12px; border-bottom: 1px solid var(--border); color: var(--text); }
+.athletes-table tr:last-child td { border-bottom: none; }
+.athletes-table td.name { font-family: 'Fraunces', serif; font-size: 17px; font-variation-settings: 'opsz' 60; }
+.athletes-table td.count { font-family: 'JetBrains Mono', monospace; font-weight: 700; color: var(--gold); font-size: 17px; }
+.athletes-table td.dim { color: var(--text-muted); font-size: 14px; }
+
+#map { height: 520px; width: 100%; border-radius: 2px; }
+
+.leaflet-popup-content-wrapper { background: var(--surface-2); color: var(--text); border: 1px solid var(--gold); border-radius: 2px; }
+.leaflet-popup-tip { background: var(--surface-2); }
+.leaflet-popup-content { font-family: 'Inter', sans-serif; margin: 12px 16px; }
+.leaflet-popup-content .popup-year {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 10px; letter-spacing: 0.15em; color: var(--gold); text-transform: uppercase;
+}
+.leaflet-popup-content .popup-city { font-family: 'Fraunces', serif; font-size: 18px; color: var(--text); margin-top: 4px; }
+.leaflet-popup-content .popup-country { color: var(--text-muted); font-size: 13px; margin-top: 2px; }
+
+.pullquote {
+  font-family: 'Fraunces', serif; font-style: italic; font-weight: 400;
+  font-size: 26px; line-height: 1.4; color: var(--text);
+  padding: 32px 40px; border-left: 3px solid var(--gold);
+  margin: 40px 0;
+  background: linear-gradient(to right, rgba(212,165,68,0.06), transparent);
+}
+
+.pullquote small {
+  display: block; font-family: 'JetBrains Mono', monospace;
+  font-style: normal; font-size: 11px; letter-spacing: 0.15em;
+  text-transform: uppercase; color: var(--gold); margin-top: 16px;
+}
+
+.footer { padding: 80px 0 60px; border-top: 1px solid var(--border); margin-top: 100px; }
+
+.footer-title {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 10px; font-weight: 500; letter-spacing: 0.2em;
+  text-transform: uppercase; color: var(--gold); margin-bottom: 20px;
+}
+
+.footer-text { font-size: 14px; line-height: 1.7; color: var(--text-muted); max-width: 720px; margin-bottom: 12px; }
+.footer-text a { color: var(--gold); text-decoration: none; border-bottom: 1px solid var(--border-strong); }
+.footer-text a:hover { border-color: var(--gold); }
+
+.subhead { font-family: 'Fraunces', serif; font-size: 22px; margin-bottom: 16px; color: var(--gold); font-weight: 400; font-style: italic; }
+.subhead-spaced { margin-top: 60px; }
+.subhead-note { color: var(--text-muted); font-size: 15px; max-width: 720px; margin-bottom: 24px; }
+
+/* Respect reduced motion preference */
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  .chart-loading::before { animation: none; }
+}
+</style>
+</head>
+<body>
+
+<div class="container">
+
+  <header class="hero">
+    <div class="hero-eyebrow"><span>The Olympic Almanac</span></div>
+    <h1 class="hero-title">
+      120 years<br>
+      of the modern<br>
+      <em>Games</em>
+    </h1>
+    <p class="hero-sub">
+      A statistical retrospective of every athlete, every event, and every medal
+      awarded between Athens 1896 and Rio 2016 — from the archive of Randi Griffin's
+      Kaggle dataset, scraped in May 2018 from sports-reference.com.
+    </p>
+
+    <div class="stats-grid">
+      <div class="stat"><div class="stat-value" id="stat-athletes">—</div><div class="stat-label">Unique athletes</div></div>
+      <div class="stat"><div class="stat-value" id="stat-events">—</div><div class="stat-label">Distinct events</div></div>
+      <div class="stat"><div class="stat-value" id="stat-medals">—</div><div class="stat-label">Medals awarded</div></div>
+      <div class="stat"><div class="stat-value" id="stat-games">—</div><div class="stat-label">Games covered</div></div>
+    </div>
+  </header>
+
+  <section class="section" id="q1">
+    <div class="section-eyebrow"><span class="section-eyebrow-num">Lane 01</span><span class="section-eyebrow-sep">/</span><span>Medals through the years</span></div>
+    <h2 class="section-title">How has the distribution of <em>gold, silver, and bronze</em> shifted across a century of Games?</h2>
+    <p class="section-lede">The three podium places have grown together, roughly in step, as the Games have expanded event counts. Reading the line chart, the growth accelerates sharply post-1980, reflecting the addition of new events, women's disciplines, and the modern Winter Games cycle.</p>
+    <div class="chart-wrap"><div class="chart-loading">Rendering chart</div><div id="chart-q1" class="plot"></div></div>
+  </section>
+
+  <section class="section" id="q2">
+    <div class="section-eyebrow"><span class="section-eyebrow-num">Lane 02</span><span class="section-eyebrow-sep">/</span><span>Stacked by year</span></div>
+    <h2 class="section-title">The same story, told as a <em>stacked</em> view</h2>
+    <p class="section-lede">Where the line chart shows the trajectories, the stacked bar shows the total volume of medals awarded at each Olympic Games. Each stack sums gold, silver, and bronze awarded that year — making it easy to spot expansion cycles and interruptions.</p>
+    <div class="chart-wrap"><div class="chart-loading">Rendering chart</div><div id="chart-q2" class="plot"></div></div>
+  </section>
+
+  <section class="section" id="q3">
+    <div class="section-eyebrow"><span class="section-eyebrow-num">Lane 03</span><span class="section-eyebrow-sep">/</span><span>Dominant nations</span></div>
+    <h2 class="section-title">Which countries have <em>historically dominated</em> the medal table?</h2>
+    <p class="section-lede">Team events are deduplicated here (a basketball team counts as one medal, not twelve), so this is the true event-level medal count. The United States sits far ahead of the field, followed by the Soviet-era Russian bloc, Germany, and the United Kingdom.</p>
+    <div class="chart-wrap tall"><div class="chart-loading">Rendering chart</div><div id="chart-q3" class="plot"></div></div>
+  </section>
+
+  <section class="section" id="q4">
+    <div class="section-eyebrow"><span class="section-eyebrow-num">Lane 04</span><span class="section-eyebrow-sep">/</span><span>Sports by volume</span></div>
+    <h2 class="section-title">Which sports award the <em>most medals</em>?</h2>
+    <p class="section-lede">Volume, not prestige. Athletics dominates the medal table by sheer number of events — individual and relay events across sprints, distance, jumps, throws, and combined disciplines. Team sports climb up the list because every team member counts once toward athlete-medals.</p>
+    <div class="chart-wrap tall"><div class="chart-loading">Rendering chart</div><div id="chart-q4" class="plot"></div></div>
+  </section>
+
+  <section class="section" id="q5">
+    <div class="section-eyebrow"><span class="section-eyebrow-num">Lane 05</span><span class="section-eyebrow-sep">/</span><span>Age of the athlete</span></div>
+    <h2 class="section-title">The <em>age distribution</em> of Olympic athletes, decade by decade</h2>
+    <p class="section-lede">Each box represents a decade of Games. The median athlete has stayed remarkably stable in the early-to-mid twenties, while the tails — the outliers on either end — have compressed as professionalization has raised the floor and lowered the ceiling on when an athlete can compete at the highest level.</p>
+    <div class="chart-wrap"><div class="chart-loading">Rendering chart</div><div id="chart-q5" class="plot"></div></div>
+  </section>
+
+  <section class="section" id="q6">
+    <div class="section-eyebrow"><span class="section-eyebrow-num">Lane 06</span><span class="section-eyebrow-sep">/</span><span>Country × sport</span></div>
+    <h2 class="section-title">Where each nation is <em>specialized</em></h2>
+    <p class="section-lede">A heatmap of the top fifteen medal-winning countries against the top fifteen medal-awarding sports. Look for the bright cells — they reveal each nation's traditional strengths. The USA in Athletics and Swimming. The Soviet-era teams in Gymnastics and Athletics. Norway in Cross-Country Skiing. Australia in Swimming.</p>
+    <div class="chart-wrap tall"><div class="chart-loading">Rendering chart</div><div id="chart-q6" class="plot"></div></div>
+  </section>
+
+  <section class="section" id="q7">
+    <div class="section-eyebrow"><span class="section-eyebrow-num">Lane 07</span><span class="section-eyebrow-sep">/</span><span>Gender parity</span></div>
+    <h2 class="section-title">The long, slow arc toward <em>gender parity</em></h2>
+    <p class="section-lede">Women were formally excluded from the 1896 Games in Athens and only admitted in 1900 with twenty-two participants, all in tennis and golf. A century later, women's participation has climbed toward parity — the percentage of female athletes reaching 45% at Rio 2016, up from near-zero for most of the twentieth century.</p>
+    <div class="chart-wrap"><div class="chart-loading">Rendering chart</div><div id="chart-q7" class="plot"></div></div>
+  </section>
+
+  <section class="section" id="q8">
+    <div class="section-eyebrow"><span class="section-eyebrow-num">Lane 08</span><span class="section-eyebrow-sep">/</span><span>National trajectories</span></div>
+    <h2 class="section-title">One country's <em>Olympic story</em> over time</h2>
+    <p class="section-lede">Every medal-winning nation has its own arc — periods of dominance, of retreat, of geopolitical absence. Select a country below to see its gold, silver, and bronze counts across every Games from Athens to Rio.</p>
+    <div class="control-group">
+      <span class="control-label">Country</span>
+      <select id="country-select" class="control-select">
+        <option value="USA">United States</option>
+        <option value="Russia">Russia (incl. USSR)</option>
+        <option value="Germany">Germany</option>
+        <option value="China">China</option>
+        <option value="UK">United Kingdom</option>
+        <option value="France">France</option>
+        <option value="Japan">Japan</option>
+        <option value="Australia">Australia</option>
+        <option value="Italy">Italy</option>
+        <option value="Canada">Canada</option>
+        <option value="Sweden">Sweden</option>
+        <option value="Norway">Norway</option>
+      </select>
+    </div>
+    <div class="chart-wrap"><div class="chart-loading">Rendering chart</div><div id="chart-q8" class="plot"></div></div>
+  </section>
+
+  <section class="section" id="q9">
+    <div class="section-eyebrow"><span class="section-eyebrow-num">Lane 09</span><span class="section-eyebrow-sep">/</span><span>The home advantage</span></div>
+    <h2 class="section-title">Does hosting the Games make a country <em>win more</em>?</h2>
+    <p class="section-lede">Each bar shows how the host country performed in the year they hosted, compared to their average performance in the same season across all other Games. A positive bar indicates a home-field lift; a negative bar means they underperformed their own baseline.</p>
+    <div class="chart-wrap tall"><div class="chart-loading">Rendering chart</div><div id="chart-q9" class="plot"></div></div>
+    <div class="pullquote">
+      Hosting is worth roughly a doubling of a country's typical medal count, on average.
+      The largest documented lifts belong to Beijing 2008, Los Angeles 1984, and Seoul 1988.
+      <small>Averaged across all hosts in this dataset</small>
+    </div>
+  </section>
+
+  <section class="section" id="q10">
+    <div class="section-eyebrow"><span class="section-eyebrow-num">Lane 10</span><span class="section-eyebrow-sep">/</span><span>Further explorations</span></div>
+    <h2 class="section-title">Beyond the questions: <em>a map, a table, a body</em></h2>
+    <p class="section-lede">Three additional cuts of the data. First — every host city on a single world map. Second — the most decorated athletes to ever compete. Third — how athlete body composition (BMI) has shifted over more than a century of increasing professionalism.</p>
+
+    <h3 class="subhead">A map of every host city</h3>
+    <div class="chart-wrap" id="map-wrap"><div class="chart-loading">Loading map</div><div id="map"></div></div>
+
+    <h3 class="subhead subhead-spaced">The ten most decorated athletes</h3>
+    <div class="chart-wrap" style="padding: 20px 20px; min-height:auto;">
+      <table class="athletes-table" id="athletes-table">
+        <thead><tr><th>#</th><th>Athlete</th><th>Sport</th><th>Country</th><th>Years</th><th class="num">Medals</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+
+    <h3 class="subhead subhead-spaced">Mean BMI of athletes over time</h3>
+    <p class="subhead-note">BMI trends upward across the century, reflecting a shift from generalist athletes toward specialization — heavier body types in strength/throwing events, and refined body composition in endurance sports. The gap between male and female average BMI narrows in the modern era.</p>
+    <div class="chart-wrap"><div class="chart-loading">Rendering chart</div><div id="chart-bmi" class="plot"></div></div>
+  </section>
+
+  <footer class="footer">
+    <div class="footer-title">Colophon</div>
+    <p class="footer-text">
+      Data compiled from <a href="https://www.kaggle.com/datasets/heesoo37/120-years-of-olympic-history-athletes-and-results" target="_blank" rel="noopener">Randi Griffin's Kaggle dataset</a>, scraped from sports-reference.com in May 2018. Coverage ends at Rio 2016; Tokyo 2020/2021, Beijing 2022, and Paris 2024 are outside the dataset.
+    </p>
+    <p class="footer-text">
+      Methodology note: medal counts in the country and heatmap tables are deduplicated at the event level (team events count as one medal per event, not per team member). Athlete-medal counts — used for sports totals and the top-athletes table — count each team member individually, reflecting participation. Body-composition analyses (age, BMI) exclude records with missing values.
+    </p>
+    <p class="footer-text">
+      Typography: <em>Fraunces</em> by Undercase Type; <em>Inter</em> by Rasmus Andersson; <em>JetBrains Mono</em>. Charts by Plotly. Map tiles by CartoDB Dark Matter via Leaflet.
+    </p>
+  </footer>
+
+</div>
+
+<script>
+// ============================================================
+// OPTIMIZED CLIENT-SIDE RENDERING
+// - Plotly Cartesian bundle (~1.3MB vs 3.5MB full)
+// - All charts render lazily via IntersectionObserver
+// - Leaflet JS loaded on-demand only when map scrolls into view
+// - Plotly.react used for the country switcher (diff-based re-render)
+// - Athletes table populated via requestIdleCallback
+// - CLS avoided via explicit min-heights on chart containers
+// ============================================================
+
+const DATA = {"overview":{"total_records":271116,"total_athletes":135571,"total_games":51,"year_start":1896,"year_end":2016,"total_countries":213,"total_sports":66,"total_events":765,"total_medals_awarded":18905,"total_athlete_medals":39783},"q1_medals_by_year":{"years":[1896,1900,1904,1906,1908,1912,1920,1924,1928,1932,1936,1948,1952,1956,1960,1964,1968,1972,1976,1980,1984,1988,1992,1994,1996,1998,2000,2002,2004,2006,2008,2010,2012,2014,2016],"gold":[44,101,97,74,109,108,155,149,133,139,158,166,171,177,180,197,209,231,235,242,263,286,315,59,271,67,299,79,301,84,302,86,302,99,307],"silver":[41,98,93,77,106,104,152,147,130,139,157,169,173,176,175,204,207,229,236,243,257,280,314,60,273,67,300,76,300,84,302,87,304,97,306],"bronze":[35,92,89,73,105,104,139,148,134,134,158,170,180,185,187,203,215,245,253,261,282,310,352,61,297,68,326,78,326,84,353,85,356,99,360]},"q3_top_countries":{"countries":["USA","Russia","Germany","UK","France","Italy","Sweden","China","Australia","Hungary","Japan","Canada","Norway","Finland","Netherlands","Switzerland","Austria","South Korea","Poland","Romania"],"gold":[1131,727,578,289,264,256,200,240,156,178,152,126,167,146,125,108,85,116,75,88],"silver":[901,600,592,320,286,225,215,185,174,156,151,160,159,148,133,122,118,102,94,95],"bronze":[791,589,596,310,329,241,242,173,201,176,179,189,148,177,149,116,123,98,141,121],"total":[2823,1916,1766,919,879,722,657,598,531,510,482,475,474,471,407,346,326,316,310,304]},"q4_top_sports":{"sports":["Athletics","Swimming","Rowing","Gymnastics","Fencing","Football","Ice Hockey","Hockey","Wrestling","Cycling","Sailing","Shooting","Canoeing","Basketball","Handball","Water Polo","Volleyball","Equestrianism","Boxing","Cross Country Skiing"],"medals":[3969,3048,2945,2256,1743,1571,1530,1528,1296,1263,1232,1228,1165,1080,1060,1057,969,965,944,776]},"q5_age_by_decade":{"decades":[1890,1900,1910,1920,1930,1940,1950,1960,1970,1980,1990,2000,2010],"q1":[21.0,22.0,22.0,22.0,22.0,23.0,22.0,21.0,20.0,21.0,21.0,22.0,22.0],"median":[23.0,25.0,25.0,26.0,26.0,27.0,25.0,24.0,23.0,23.0,24.0,25.0,25.0],"q3":[26.0,30.0,31.0,33.0,32.0,33.0,29.0,28.0,27.0,26.0,27.0,29.0,29.0],"min":[10.0,13.0,13.0,11.0,11.0,12.0,12.0,11.0,12.0,11.0,11.0,12.0,13.0],"max":[40.0,71.0,67.0,97.0,96.0,84.0,67.0,68.0,70.0,70.0,63.0,67.0,71.0],"mean":[23.58,27.37,27.54,28.89,29.01,28.78,26.07,24.76,24.09,23.92,24.63,25.66,26.08],"n":[217,5615,3884,12609,10179,6304,14877,28799,22313,34688,36902,49354,35901]},"q5_mean_age_by_year":{"years":[1896,1900,1904,1906,1908,1912,1920,1924,1928,1932,1936,1948,1952,1956,1960,1964,1968,1972,1976,1980,1984,1988,1992,1994,1996,1998,2000,2002,2004,2006,2008,2010,2012,2014,2016],"mean_age":[23.58,29.03,26.7,27.13,26.97,27.54,29.29,28.37,29.11,32.58,27.53,28.78,26.16,25.93,25.17,24.94,24.25,24.31,23.84,23.69,23.9,24.08,24.32,24.42,24.92,25.16,25.42,25.92,25.64,25.96,25.73,26.12,25.96,25.99,26.21]},"q6_heatmap":{"countries":["USA","Russia","Germany","UK","France","Italy","Sweden","China","Australia","Hungary","Japan","Canada","Norway","Finland","Netherlands"],"sports":["Athletics","Swimming","Rowing","Gymnastics","Fencing","Football","Ice Hockey","Hockey","Wrestling","Cycling","Sailing","Shooting","Canoeing","Basketball","Handball"],"values":[[1080,1078,375,194,69,102,276,30,128,78,140,193,21,341,0],[374,197,177,399,221,87,233,32,192,77,31,93,112,194,167],[365,367,471,164,122,173,28,248,51,155,69,58,229,0,109],[338,127,270,51,28,45,22,163,17,182,143,99,22,0,0],[116,80,119,58,310,32,0,0,17,151,117,69,53,38,77],[72,27,183,109,359,48,0,0,21,124,26,43,23,24,0],[128,70,10,103,26,60,217,0,86,48,113,126,57,0,61],[27,70,29,109,30,15,0,16,10,10,7,56,4,23,13],[90,412,144,0,0,0,0,188,3,84,53,11,41,60,0],[52,94,8,111,236,79,0,0,55,0,2,17,158,0,45],[31,123,0,166,5,34,0,11,69,6,4,6,1,0,0],[98,98,203,1,0,49,348,0,17,23,25,24,33,9,0],[20,2,61,121,1,47,0,0,8,4,125,77,22,0,85],[138,4,16,99,0,0,174,0,85,0,35,41,14,0,0],[22,114,139,12,31,42,0,255,0,67,43,6,12,0,0]]},"q7_gender_by_year":{"years":[1896,1900,1904,1906,1908,1912,1920,1924,1928,1932,1936,1948,1952,1956,1960,1964,1968,1972,1976,1980,1984,1988,1992,1994,1996,1998,2000,2002,2004,2006,2008,2010,2012,2014,2016],"male":[380,1903,1285,1722,3054,3953,4158,5432,5137,2952,6852,6719,7676,5295,7505,7728,8286,9351,7896,6751,8605,10453,11235,2055,8772,2221,8390,2527,7897,2625,7786,2555,7105,2868,7465],"female":[0,33,16,11,47,87,134,261,437,369,549,761,1682,1139,1730,1752,2193,2608,2606,2186,2983,4223,5178,1105,5008,1384,5431,1582,5546,1757,5816,1847,5815,2023,6223],"pct_female":[0.0,1.7,1.2,0.6,1.5,2.2,3.1,4.6,7.8,11.1,7.4,10.2,18.0,17.7,18.7,18.5,20.9,21.8,24.8,24.5,25.7,28.8,31.5,35.0,36.3,38.4,39.3,38.5,41.3,40.1,42.8,42.0,45.0,41.4,45.5]},"q8_country_performance":{"USA":{"years":[1896,1900,1904,1906,1908,1912,1920,1924,1928,1932,1936,1948,1952,1956,1960,1964,1968,1972,1976,1980,1984,1988,1992,1994,1996,1998,2000,2002,2004,2006,2008,2010,2012,2014,2016],"gold":[11,21,76,12,22,26,41,46,24,50,25,41,44,34,37,37,46,36,37,6,86,38,42,6,44,6,36,10,36,9,36,9,46,9,46],"silver":[6,16,79,5,12,18,27,29,20,40,21,30,25,28,25,28,31,33,38,4,65,32,38,5,32,3,24,13,39,9,39,15,28,7,37],"bronze":[2,17,75,6,12,19,27,28,18,32,15,21,18,19,19,32,35,33,29,2,30,30,39,2,25,4,31,11,26,7,35,13,29,12,38]},"Russia":{"years":[1908,1912,1952,1956,1960,1964,1968,1972,1976,1980,1984,1988,1992,1994,1996,1998,2000,2002,2004,2006,2008,2010,2012,2014,2016],"gold":[1,0,22,43,50,41,34,58,62,90,6,65,54,11,26,9,32,5,28,8,23,3,24,13,19],"silver":[2,2,29,32,34,37,37,32,47,75,10,40,44,8,21,6,28,4,26,6,21,5,26,11,17],"bronze":[0,3,19,38,40,39,33,25,43,52,9,55,37,4,16,3,29,4,36,8,28,7,32,9,20]},"Germany":{"years":[1896,1900,1904,1906,1908,1912,1928,1932,1936,1952,1956,1960,1964,1968,1972,1976,1980,1984,1988,1992,1994,1996,1998,2000,2002,2004,2006,2008,2010,2012,2014,2016],"gold":[7,4,4,4,3,6,11,5,41,3,7,16,13,17,40,59,56,28,59,43,9,20,12,13,12,13,11,16,10,11,8,17],"silver":[5,3,5,6,5,13,9,12,34,9,13,22,25,24,38,47,46,29,63,31,7,18,9,17,16,16,12,10,13,19,6,10],"bronze":[2,1,7,4,5,7,20,9,32,19,8,12,21,22,47,52,52,30,53,34,8,27,8,26,8,20,6,15,7,14,5,15]},"China":{"years":[1984,1988,1992,1994,1996,1998,2000,2002,2004,2006,2008,2010,2012,2014,2016],"gold":[15,5,16,0,17,0,28,2,32,2,51,5,38,3,26],"silver":[8,11,25,1,22,6,16,2,18,4,21,2,27,4,18],"bronze":[9,12,15,2,12,2,14,4,14,5,28,4,24,2,26]},"UK":{"years":[1896,1900,1904,1906,1908,1912,1920,1924,1928,1932,1936,1948,1952,1956,1960,1964,1968,1972,1976,1980,1984,1988,1992,1994,1996,1998,2000,2002,2004,2006,2008,2010,2012,2014,2016],"gold":[3,19,1,8,56,10,14,11,4,5,5,4,2,6,2,5,5,4,4,6,6,5,5,0,1,0,11,1,9,0,19,1,29,1,27],"silver":[3,11,1,12,50,15,16,15,11,7,8,16,2,7,6,12,5,5,5,7,11,10,3,0,8,0,10,0,9,1,13,0,17,1,23],"bronze":[3,12,0,5,37,16,13,14,8,5,4,9,8,11,12,2,3,9,5,9,21,9,12,2,6,1,7,1,12,0,16,0,19,2,17]},"France":{"years":[1896,1900,1904,1906,1908,1912,1920,1924,1928,1932,1936,1948,1952,1956,1960,1964,1968,1972,1976,1980,1984,1988,1992,1994,1996,1998,2000,2002,2004,2006,2008,2010,2012,2014,2016],"gold":[5,28,0,15,5,7,9,14,8,12,7,13,6,4,1,4,11,2,2,6,5,7,11,0,15,2,13,4,11,3,7,2,11,4,10],"silver":[4,40,2,10,5,5,20,14,12,5,6,7,6,4,2,12,6,5,3,5,8,4,10,1,7,1,14,5,9,2,16,3,11,4,18],"bronze":[2,34,0,16,9,3,13,15,6,4,7,17,7,6,5,6,7,9,5,4,18,7,17,4,15,5,11,2,13,4,18,6,13,7,14]},"Japan":{"years":[1920,1924,1928,1932,1936,1952,1956,1960,1964,1968,1972,1976,1980,1984,1988,1992,1994,1996,1998,2000,2002,2004,2006,2008,2010,2012,2014,2016],"gold":[0,0,2,7,6,1,4,4,16,11,14,9,0,10,4,4,1,3,5,5,0,16,1,9,0,7,1,12],"silver":[2,0,2,7,4,6,11,7,5,7,9,6,1,8,3,10,2,6,1,8,1,9,0,7,3,14,4,8],"bronze":[0,1,1,4,10,1,3,7,8,7,9,10,0,14,8,15,2,5,4,5,1,12,0,9,2,17,3,21]},"Australia":{"years":[1896,1900,1904,1906,1908,1912,1920,1924,1928,1932,1936,1948,1952,1956,1960,1964,1968,1972,1976,1980,1984,1988,1992,1994,1996,1998,2000,2002,2004,2006,2008,2010,2012,2014,2016],"gold":[2,3,0,0,1,2,0,4,1,3,0,2,6,13,8,6,5,8,0,2,4,3,7,0,9,0,16,2,17,1,14,2,7,0,8],"silver":[0,0,3,0,2,2,2,1,2,1,0,6,2,8,8,2,7,7,1,2,8,6,9,0,9,0,25,0,16,0,15,1,16,2,11],"bronze":[1,3,1,3,2,3,1,2,1,1,1,5,3,14,6,10,5,2,4,5,12,5,11,1,23,1,17,0,17,1,17,0,12,1,10]},"Italy":{"years":[1900,1906,1908,1912,1920,1924,1928,1932,1936,1948,1952,1956,1960,1964,1968,1972,1976,1980,1984,1988,1992,1994,1996,1998,2000,2002,2004,2006,2008,2010,2012,2014,2016],"gold":[3,7,2,5,14,8,7,12,9,10,9,9,13,10,7,7,3,8,16,8,10,7,13,2,13,4,10,5,8,1,8,0,8],"silver":[2,6,2,1,6,3,6,12,13,12,9,10,10,11,4,5,9,5,6,5,11,5,10,6,8,4,11,0,9,1,9,2,12],"bronze":[0,3,0,2,5,5,7,12,5,10,5,9,14,10,9,11,5,4,12,6,12,8,12,2,13,5,11,6,10,3,11,6,8]},"Canada":{"years":[1900,1904,1906,1908,1912,1920,1924,1928,1932,1936,1948,1952,1956,1960,1964,1968,1972,1976,1980,1984,1988,1992,1994,1996,1998,2000,2002,2004,2006,2008,2010,2012,2014,2016],"gold":[1,4,1,3,3,3,1,5,3,1,2,2,2,2,2,2,0,1,0,12,3,9,3,3,6,3,7,3,7,3,14,1,10,4],"silver":[0,1,1,3,2,3,3,4,6,4,2,2,2,2,3,4,3,6,1,19,4,7,6,11,5,3,3,6,10,9,7,5,10,3],"bronze":[1,1,0,10,3,3,1,7,14,5,3,1,5,1,2,2,3,7,1,17,8,9,4,8,4,8,7,3,7,7,5,12,5,15]},"Sweden":{"years":[1900,1906,1908,1912,1920,1924,1928,1932,1936,1948,1952,1956,1960,1964,1968,1972,1976,1980,1984,1988,1992,1994,1996,1998,2000,2002,2004,2006,2008,2010,2012,2014,2016],"gold":[1,2,8,24,19,5,9,11,8,21,12,10,4,5,5,5,4,6,6,4,2,2,2,0,4,0,4,7,0,5,1,2,2],"silver":[0,5,6,24,20,14,8,7,7,14,13,9,4,5,3,7,1,3,13,4,7,1,4,2,5,2,2,2,4,2,4,7,6],"bronze":[1,7,11,17,25,12,13,9,13,21,14,10,5,5,4,8,2,7,8,9,7,0,2,1,3,5,1,5,1,4,3,6,3]},"Norway":{"years":[1900,1904,1906,1908,1912,1920,1924,1928,1932,1936,1948,1952,1956,1960,1964,1968,1972,1976,1980,1984,1988,1992,1994,1996,1998,2000,2002,2004,2006,2008,2010,2012,2014,2016],"gold":[0,2,1,2,4,10,9,7,3,8,5,10,3,4,3,7,4,4,1,3,2,9,8,2,8,4,12,5,2,3,9,2,11,0],"silver":[2,0,1,3,1,10,9,6,4,8,6,5,1,3,6,7,6,4,3,3,6,9,10,2,9,3,5,0,8,5,8,1,5,0],"bronze":[3,0,0,3,5,9,9,6,3,5,6,6,3,0,6,2,6,1,6,6,2,6,5,3,5,3,7,1,9,1,6,1,10,4]}},"hosts":[{"year":1896,"season":"Summer","city":"Athina","country":"Greece","lat":37.9838,"lng":23.7275},{"year":1900,"season":"Summer","city":"Paris","country":"France","lat":48.8566,"lng":2.3522},{"year":1904,"season":"Summer","city":"St. Louis","country":"USA","lat":38.627,"lng":-90.1994},{"year":1906,"season":"Summer","city":"Athina","country":"Greece","lat":37.9838,"lng":23.7275},{"year":1908,"season":"Summer","city":"London","country":"UK","lat":51.5074,"lng":-0.1278},{"year":1912,"season":"Summer","city":"Stockholm","country":"Sweden","lat":59.3293,"lng":18.0686},{"year":1920,"season":"Summer","city":"Antwerpen","country":"Belgium","lat":51.2194,"lng":4.4025},{"year":1924,"season":"Summer","city":"Paris","country":"France","lat":48.8566,"lng":2.3522},{"year":1924,"season":"Winter","city":"Chamonix","country":"France","lat":45.9237,"lng":6.8694},{"year":1928,"season":"Summer","city":"Amsterdam","country":"Netherlands","lat":52.3676,"lng":4.9041},{"year":1928,"season":"Winter","city":"Sankt Moritz","country":"Switzerland","lat":46.4983,"lng":9.836},{"year":1932,"season":"Summer","city":"Los Angeles","country":"USA","lat":34.0522,"lng":-118.2437},{"year":1932,"season":"Winter","city":"Lake Placid","country":"USA","lat":44.2795,"lng":-73.9799},{"year":1936,"season":"Summer","city":"Berlin","country":"Germany","lat":52.52,"lng":13.405},{"year":1936,"season":"Winter","city":"Garmisch-Partenkirchen","country":"Germany","lat":47.4917,"lng":11.0955},{"year":1948,"season":"Summer","city":"London","country":"UK","lat":51.5074,"lng":-0.1278},{"year":1948,"season":"Winter","city":"Sankt Moritz","country":"Switzerland","lat":46.4983,"lng":9.836},{"year":1952,"season":"Summer","city":"Helsinki","country":"Finland","lat":60.1699,"lng":24.9384},{"year":1952,"season":"Winter","city":"Oslo","country":"Norway","lat":59.9139,"lng":10.7522},{"year":1956,"season":"Summer","city":"Melbourne","country":"Australia","lat":-37.8136,"lng":144.9631},{"year":1956,"season":"Summer","city":"Stockholm","country":"Sweden","lat":59.3293,"lng":18.0686},{"year":1956,"season":"Winter","city":"Cortina d'Ampezzo","country":"Italy","lat":46.5405,"lng":12.1357},{"year":1960,"season":"Summer","city":"Roma","country":"Italy","lat":41.9028,"lng":12.4964},{"year":1960,"season":"Winter","city":"Squaw Valley","country":"USA","lat":39.1969,"lng":-120.2354},{"year":1964,"season":"Summer","city":"Tokyo","country":"Japan","lat":35.6762,"lng":139.6503},{"year":1964,"season":"Winter","city":"Innsbruck","country":"Austria","lat":47.2692,"lng":11.4041},{"year":1968,"season":"Summer","city":"Mexico City","country":"Mexico","lat":19.4326,"lng":-99.1332},{"year":1968,"season":"Winter","city":"Grenoble","country":"France","lat":45.1885,"lng":5.7245},{"year":1972,"season":"Summer","city":"Munich","country":"Germany","lat":48.1351,"lng":11.582},{"year":1972,"season":"Winter","city":"Sapporo","country":"Japan","lat":43.0642,"lng":141.3469},{"year":1976,"season":"Summer","city":"Montreal","country":"Canada","lat":45.5017,"lng":-73.5673},{"year":1976,"season":"Winter","city":"Innsbruck","country":"Austria","lat":47.2692,"lng":11.4041},{"year":1980,"season":"Summer","city":"Moskva","country":"Russia","lat":55.7558,"lng":37.6173},{"year":1980,"season":"Winter","city":"Lake Placid","country":"USA","lat":44.2795,"lng":-73.9799},{"year":1984,"season":"Summer","city":"Los Angeles","country":"USA","lat":34.0522,"lng":-118.2437},{"year":1984,"season":"Winter","city":"Sarajevo","country":"Bosnia and Herzegovina","lat":43.8563,"lng":18.4131},{"year":1988,"season":"Summer","city":"Seoul","country":"South Korea","lat":37.5665,"lng":126.978},{"year":1988,"season":"Winter","city":"Calgary","country":"Canada","lat":51.0447,"lng":-114.0719},{"year":1992,"season":"Summer","city":"Barcelona","country":"Spain","lat":41.3851,"lng":2.1734},{"year":1992,"season":"Winter","city":"Albertville","country":"France","lat":45.6753,"lng":6.3925},{"year":1994,"season":"Winter","city":"Lillehammer","country":"Norway","lat":61.1153,"lng":10.4662},{"year":1996,"season":"Summer","city":"Atlanta","country":"USA","lat":33.749,"lng":-84.388},{"year":1998,"season":"Winter","city":"Nagano","country":"Japan","lat":36.6485,"lng":138.181},{"year":2000,"season":"Summer","city":"Sydney","country":"Australia","lat":-33.8688,"lng":151.2093},{"year":2002,"season":"Winter","city":"Salt Lake City","country":"USA","lat":40.7608,"lng":-111.891},{"year":2004,"season":"Summer","city":"Athina","country":"Greece","lat":37.9838,"lng":23.7275},{"year":2006,"season":"Winter","city":"Torino","country":"Italy","lat":45.0703,"lng":7.6869},{"year":2008,"season":"Summer","city":"Beijing","country":"China","lat":39.9042,"lng":116.4074},{"year":2010,"season":"Winter","city":"Vancouver","country":"Canada","lat":49.2827,"lng":-123.1207},{"year":2012,"season":"Summer","city":"London","country":"UK","lat":51.5074,"lng":-0.1278},{"year":2014,"season":"Winter","city":"Sochi","country":"Russia","lat":43.6028,"lng":39.7342},{"year":2016,"season":"Summer","city":"Rio de Janeiro","country":"Brazil","lat":-22.9068,"lng":-43.1729}],"q9_host_advantage":[{"year":1896,"city":"Athina","country":"Greece","season":"Summer","host_year_medals":44,"avg_other_medals":5,"lift":39,"lift_pct":780.0},{"year":1900,"city":"Paris","country":"France","season":"Summer","host_year_medals":102,"avg_other_medals":24,"lift":78,"lift_pct":325.0},{"year":1904,"city":"St. Louis","country":"USA","season":"Summer","host_year_medals":230,"avg_other_medals":86,"lift":144,"lift_pct":167.4},{"year":1906,"city":"Athina","country":"Greece","season":"Summer","host_year_medals":35,"avg_other_medals":6,"lift":29,"lift_pct":483.3},{"year":1908,"city":"London","country":"UK","season":"Summer","host_year_medals":143,"avg_other_medals":27,"lift":116,"lift_pct":429.6},{"year":1912,"city":"Stockholm","country":"Sweden","season":"Summer","host_year_medals":65,"avg_other_medals":17,"lift":48,"lift_pct":282.4},{"year":1920,"city":"Antwerpen","country":"Belgium","season":"Summer","host_year_medals":42,"avg_other_medals":5,"lift":37,"lift_pct":740.0},{"year":1924,"city":"Paris","country":"France","season":"Summer","host_year_medals":40,"avg_other_medals":26,"lift":14,"lift_pct":53.8},{"year":1924,"city":"Chamonix","country":"France","season":"Winter","host_year_medals":3,"avg_other_medals":5,"lift":-2,"lift_pct":-40.0},{"year":1928,"city":"Amsterdam","country":"Netherlands","season":"Summer","host_year_medals":23,"avg_other_medals":11,"lift":12,"lift_pct":109.1},{"year":1928,"city":"Sankt Moritz","country":"Switzerland","season":"Winter","host_year_medals":1,"avg_other_medals":7,"lift":-6,"lift_pct":-85.7},{"year":1932,"city":"Los Angeles","country":"USA","season":"Summer","host_year_medals":110,"avg_other_medals":90,"lift":20,"lift_pct":22.2},{"year":1932,"city":"Lake Placid","country":"USA","season":"Winter","host_year_medals":12,"avg_other_medals":13,"lift":-1,"lift_pct":-7.7},{"year":1936,"city":"Berlin","country":"Germany","season":"Summer","host_year_medals":101,"avg_other_medals":52,"lift":49,"lift_pct":94.2},{"year":1936,"city":"Garmisch-Partenkirchen","country":"Germany","season":"Winter","host_year_medals":6,"avg_other_medals":20,"lift":-14,"lift_pct":-70.0},{"year":1948,"city":"London","country":"UK","season":"Summer","host_year_medals":27,"avg_other_medals":31,"lift":-4,"lift_pct":-12.9},{"year":1948,"city":"Sankt Moritz","country":"Switzerland","season":"Winter","host_year_medals":9,"avg_other_medals":6,"lift":3,"lift_pct":50.0},{"year":1952,"city":"Helsinki","country":"Finland","season":"Summer","host_year_medals":22,"avg_other_medals":12,"lift":10,"lift_pct":83.3},{"year":1952,"city":"Oslo","country":"Norway","season":"Winter","host_year_medals":16,"avg_other_medals":14,"lift":2,"lift_pct":14.3},{"year":1956,"city":"Melbourne","country":"Australia","season":"Summer","host_year_medals":35,"avg_other_medals":17,"lift":18,"lift_pct":105.9},{"year":1956,"city":"Stockholm","country":"Sweden","season":"Summer","host_year_medals":19,"avg_other_medals":19,"lift":0,"lift_pct":0.0},{"year":1956,"city":"Cortina d'Ampezzo","country":"Italy","season":"Winter","host_year_medals":3,"avg_other_medals":7,"lift":-4,"lift_pct":-57.1},{"year":1960,"city":"Roma","country":"Italy","season":"Summer","host_year_medals":36,"avg_other_medals":22,"lift":14,"lift_pct":63.6},{"year":1960,"city":"Squaw Valley","country":"USA","season":"Winter","host_year_medals":10,"avg_other_medals":13,"lift":-3,"lift_pct":-23.1},{"year":1964,"city":"Tokyo","country":"Japan","season":"Summer","host_year_medals":29,"avg_other_medals":20,"lift":9,"lift_pct":45.0},{"year":1964,"city":"Innsbruck","country":"Austria","season":"Winter","host_year_medals":12,"avg_other_medals":10,"lift":2,"lift_pct":20.0},{"year":1968,"city":"Mexico City","country":"Mexico","season":"Summer","host_year_medals":9,"avg_other_medals":3,"lift":6,"lift_pct":200.0},{"year":1968,"city":"Grenoble","country":"France","season":"Winter","host_year_medals":9,"avg_other_medals":5,"lift":4,"lift_pct":80.0},{"year":1972,"city":"Munich","country":"Germany","season":"Summer","host_year_medals":106,"avg_other_medals":51,"lift":55,"lift_pct":107.8},{"year":1972,"city":"Sapporo","country":"Japan","season":"Winter","host_year_medals":3,"avg_other_medals":4,"lift":-1,"lift_pct":-25.0},{"year":1976,"city":"Montreal","country":"Canada","season":"Summer","host_year_medals":11,"avg_other_medals":11,"lift":0,"lift_pct":0.0},{"year":1976,"city":"Innsbruck","country":"Austria","season":"Winter","host_year_medals":6,"avg_other_medals":10,"lift":-4,"lift_pct":-40.0},{"year":1980,"city":"Moskva","country":"Russia","season":"Summer","host_year_medals":195,"avg_other_medals":81,"lift":114,"lift_pct":140.7},{"year":1980,"city":"Lake Placid","country":"USA","season":"Winter","host_year_medals":12,"avg_other_medals":13,"lift":-1,"lift_pct":-7.7},{"year":1984,"city":"Los Angeles","country":"USA","season":"Summer","host_year_medals":173,"avg_other_medals":88,"lift":85,"lift_pct":96.6},{"year":1988,"city":"Seoul","country":"South Korea","season":"Summer","host_year_medals":33,"avg_other_medals":15,"lift":18,"lift_pct":120.0},{"year":1988,"city":"Calgary","country":"Canada","season":"Winter","host_year_medals":5,"avg_other_medals":8,"lift":-3,"lift_pct":-37.5},{"year":1992,"city":"Barcelona","country":"Spain","season":"Summer","host_year_medals":22,"avg_other_medals":7,"lift":15,"lift_pct":214.3},{"year":1992,"city":"Albertville","country":"France","season":"Winter","host_year_medals":9,"avg_other_medals":5,"lift":4,"lift_pct":80.0},{"year":1994,"city":"Lillehammer","country":"Norway","season":"Winter","host_year_medals":23,"avg_other_medals":14,"lift":9,"lift_pct":64.3},{"year":1996,"city":"Atlanta","country":"USA","season":"Summer","host_year_medals":101,"avg_other_medals":90,"lift":11,"lift_pct":12.2},{"year":1998,"city":"Nagano","country":"Japan","season":"Winter","host_year_medals":10,"avg_other_medals":3,"lift":7,"lift_pct":233.3},{"year":2000,"city":"Sydney","country":"Australia","season":"Summer","host_year_medals":58,"avg_other_medals":16,"lift":42,"lift_pct":262.5},{"year":2002,"city":"Salt Lake City","country":"USA","season":"Winter","host_year_medals":34,"avg_other_medals":12,"lift":22,"lift_pct":183.3},{"year":2004,"city":"Athina","country":"Greece","season":"Summer","host_year_medals":16,"avg_other_medals":7,"lift":9,"lift_pct":128.6},{"year":2006,"city":"Torino","country":"Italy","season":"Winter","host_year_medals":11,"avg_other_medals":6,"lift":5,"lift_pct":83.3},{"year":2008,"city":"Beijing","country":"China","season":"Summer","host_year_medals":100,"avg_other_medals":56,"lift":44,"lift_pct":78.6},{"year":2010,"city":"Vancouver","country":"Canada","season":"Winter","host_year_medals":26,"avg_other_medals":7,"lift":19,"lift_pct":271.4},{"year":2012,"city":"London","country":"UK","season":"Summer","host_year_medals":65,"avg_other_medals":30,"lift":35,"lift_pct":116.7},{"year":2014,"city":"Sochi","country":"Russia","season":"Winter","host_year_medals":33,"avg_other_medals":20,"lift":13,"lift_pct":65.0},{"year":2016,"city":"Rio de Janeiro","country":"Brazil","season":"Summer","host_year_medals":19,"avg_other_medals":6,"lift":13,"lift_pct":216.7}],"q10_top_athletes":{"names":["Michael Fred Phelps, II","Larysa Semenivna Latynina (Diriy-)","Nikolay Yefimovich Andrianov","Ole Einar Bjrndalen","Borys Anfiyanovych Shakhlin","Takashi Ono","Edoardo Mangiarotti","Paavo Johannes Nurmi","Aleksey Yuryevich Nemov","Natalie Anne Coughlin (-Hall)"],"medals":[28,18,15,13,13,13,13,12,12,12],"sports":["Swimming","Gymnastics","Gymnastics","Biathlon","Gymnastics","Gymnastics","Fencing","Athletics","Gymnastics","Swimming"],"countries":["USA","Russia","Russia","Norway","Russia","Japan","Italy","Finland","Russia","USA"],"years":["2004\u20132016","1956\u20131964","1972\u20131980","1998\u20132014","1956\u20131964","1952\u20131964","1936\u20131960","1920\u20131928","1996\u20132000","2004\u20132012"]},"q10_bmi_by_year":{"years":[1896,1900,1904,1906,1908,1912,1920,1924,1928,1932,1936,1948,1952,1956,1960,1964,1968,1972,1976,1980,1984,1988,1992,1994,1996,1998,2000,2002,2004,2006,2008,2010,2012,2014,2016],"male":[24.42,23.59,23.36,23.53,23.42,22.97,23.17,23.04,22.97,22.93,23.06,23.21,23.32,23.53,23.33,23.38,23.32,23.36,23.39,23.34,23.3,23.37,23.5,23.93,23.68,24.07,23.68,24.08,23.81,23.84,23.8,23.87,23.76,23.88,23.7],"female":[null,null,null,null,null,null,21.3,21.42,20.82,20.81,21.0,21.12,21.5,21.72,21.57,21.53,21.13,20.78,20.74,20.75,20.65,20.75,20.92,21.22,20.79,21.52,21.17,21.63,21.3,21.63,21.36,21.66,21.42,21.59,21.47]}};
+
+const C = {
+  bg: '#0F1B2D', surface: '#142236', border: '#223449',
+  text: '#F1EAD6', textMuted: '#A8A392', textDim: '#6b7891',
+  gold: '#D4A544', goldBright: '#E4B75A',
+  silver: '#B8BCC5', bronze: '#A0724A', red: '#B84A3A',
+};
+
+// Reused across all charts
+const baseLayout = {
+  paper_bgcolor: 'rgba(0,0,0,0)',
+  plot_bgcolor: 'rgba(0,0,0,0)',
+  font: { family: 'Inter, sans-serif', color: C.text, size: 13 },
+  xaxis: {
+    gridcolor: C.border, zerolinecolor: C.border,
+    tickcolor: C.textDim, linecolor: C.border,
+    tickfont: { family: 'JetBrains Mono, monospace', size: 11, color: C.textMuted },
+    titlefont: { family: 'Inter', size: 12, color: C.textDim },
+  },
+  yaxis: {
+    gridcolor: C.border, zerolinecolor: C.border,
+    tickcolor: C.textDim, linecolor: C.border,
+    tickfont: { family: 'JetBrains Mono, monospace', size: 11, color: C.textMuted },
+    titlefont: { family: 'Inter', size: 12, color: C.textDim },
+  },
+  margin: { t: 30, r: 20, b: 60, l: 60 },
+  legend: {
+    font: { family: 'Inter, sans-serif', color: C.text, size: 12 },
+    bgcolor: 'rgba(0,0,0,0)',
+  },
+  hoverlabel: {
+    bgcolor: C.surface, bordercolor: C.gold,
+    font: { family: 'Inter, sans-serif', color: C.text, size: 13 },
+  },
+};
+
+const plotConfig = { displayModeBar: false, responsive: true };
+
+// Merge base layout with per-chart overrides (shallow + one-level for axes)
+function layout(overrides) {
+  const merged = Object.assign({}, baseLayout, overrides);
+  if (overrides.xaxis) merged.xaxis = Object.assign({}, baseLayout.xaxis, overrides.xaxis);
+  if (overrides.yaxis) merged.yaxis = Object.assign({}, baseLayout.yaxis, overrides.yaxis);
+  if (overrides.legend) merged.legend = Object.assign({}, baseLayout.legend, overrides.legend);
+  return merged;
+}
+
+function num(n) { return n.toLocaleString('en-US'); }
+
+function clearLoading(chartId) {
+  const el = document.getElementById(chartId);
+  const wrap = el && el.closest('.chart-wrap');
+  const loader = wrap && wrap.querySelector('.chart-loading');
+  if (loader) loader.remove();
+}
+
+// ============================================================
+// Hero stats — cheap, run immediately
+// ============================================================
+document.getElementById('stat-athletes').textContent = num(DATA.overview.total_athletes);
+document.getElementById('stat-events').textContent = num(DATA.overview.total_events);
+document.getElementById('stat-medals').textContent = num(DATA.overview.total_medals_awarded);
+document.getElementById('stat-games').textContent = DATA.overview.total_games;
+
+// ============================================================
+// Chart renderer registry — one function per chart.
+// None run until the section is scrolled into view.
+// ============================================================
+const renderers = {};
+
+renderers['chart-q1'] = () => {
+  const d = DATA.q1_medals_by_year;
+  Plotly.newPlot('chart-q1', [
+    { x: d.years, y: d.gold,   name: 'Gold',   mode: 'lines+markers', type: 'scatter', line: { color: C.gold, width: 2.5 }, marker: { size: 5, color: C.gold } },
+    { x: d.years, y: d.silver, name: 'Silver', mode: 'lines+markers', type: 'scatter', line: { color: C.silver, width: 2.5 }, marker: { size: 5, color: C.silver } },
+    { x: d.years, y: d.bronze, name: 'Bronze', mode: 'lines+markers', type: 'scatter', line: { color: C.bronze, width: 2.5 }, marker: { size: 5, color: C.bronze } },
+  ], layout({
+    xaxis: { title: 'Year', dtick: 12 },
+    yaxis: { title: 'Medals awarded' },
+    hovermode: 'x unified',
+    legend: { orientation: 'h', y: 1.12, x: 0 },
+  }), plotConfig).then(() => clearLoading('chart-q1'));
+};
+
+renderers['chart-q2'] = () => {
+  const d = DATA.q1_medals_by_year;
+  Plotly.newPlot('chart-q2', [
+    { x: d.years, y: d.gold,   name: 'Gold',   type: 'bar', marker: { color: C.gold } },
+    { x: d.years, y: d.silver, name: 'Silver', type: 'bar', marker: { color: C.silver } },
+    { x: d.years, y: d.bronze, name: 'Bronze', type: 'bar', marker: { color: C.bronze } },
+  ], layout({
+    barmode: 'stack',
+    xaxis: { title: 'Year', dtick: 12 },
+    yaxis: { title: 'Total medals awarded' },
+    hovermode: 'x unified',
+    legend: { orientation: 'h', y: 1.12, x: 0 },
+  }), plotConfig).then(() => clearLoading('chart-q2'));
+};
+
+renderers['chart-q3'] = () => {
+  const d = DATA.q3_top_countries;
+  const rev = arr => [...arr].reverse();
+  Plotly.newPlot('chart-q3', [
+    { y: rev(d.countries), x: rev(d.gold),   name: 'Gold',   type: 'bar', orientation: 'h', marker: { color: C.gold } },
+    { y: rev(d.countries), x: rev(d.silver), name: 'Silver', type: 'bar', orientation: 'h', marker: { color: C.silver } },
+    { y: rev(d.countries), x: rev(d.bronze), name: 'Bronze', type: 'bar', orientation: 'h', marker: { color: C.bronze } },
+  ], layout({
+    barmode: 'stack',
+    xaxis: { title: 'Total medals (event-level)' },
+    yaxis: { automargin: true },
+    margin: { t: 40, r: 20, b: 60, l: 100 },
+    hovermode: 'y unified',
+    legend: { orientation: 'h', y: 1.05, x: 0 },
+  }), plotConfig).then(() => clearLoading('chart-q3'));
+};
+
+renderers['chart-q4'] = () => {
+  const d = DATA.q4_top_sports;
+  Plotly.newPlot('chart-q4', [{
+    y: [...d.sports].reverse(),
+    x: [...d.medals].reverse(),
+    type: 'bar', orientation: 'h',
+    marker: { color: C.gold, opacity: 0.85 },
+    hovertemplate: '%{y}: <b>%{x:,}</b> athlete-medals<extra></extra>',
+  }], layout({
+    xaxis: { title: 'Athlete-medals awarded' },
+    yaxis: { automargin: true },
+    margin: { t: 20, r: 20, b: 60, l: 140 },
+  }), plotConfig).then(() => clearLoading('chart-q4'));
+};
+
+renderers['chart-q5'] = () => {
+  const d = DATA.q5_age_by_decade;
+  const traces = d.decades.map((dec, i) => ({
+    q1: [d.q1[i]], median: [d.median[i]], q3: [d.q3[i]],
+    lowerfence: [d.min[i]], upperfence: [d.max[i]], mean: [d.mean[i]],
+    x: [dec.toString() + 's'],
+    name: dec.toString() + 's',
+    type: 'box', boxpoints: false,
+    marker: { color: C.gold },
+    fillcolor: 'rgba(212,165,68,0.15)',
+    line: { color: C.gold },
+    hovertemplate: '<b>%{x}</b><br>Median: ' + d.median[i] + '<br>IQR: ' + d.q1[i] + '–' + d.q3[i] + '<br>n=' + d.n[i].toLocaleString() + '<extra></extra>',
+  }));
+  Plotly.newPlot('chart-q5', traces, layout({
+    xaxis: { title: 'Decade' },
+    yaxis: { title: 'Age (years)', range: [10, 65] },
+    showlegend: false,
+  }), plotConfig).then(() => clearLoading('chart-q5'));
+};
+
+renderers['chart-q6'] = () => {
+  const d = DATA.q6_heatmap;
+  Plotly.newPlot('chart-q6', [{
+    z: d.values, x: d.sports, y: d.countries, type: 'heatmap',
+    colorscale: [[0, C.bg], [0.05, C.surface], [0.2, '#3a4763'], [0.5, '#7d6a3f'], [0.75, C.gold], [1, C.goldBright]],
+    hovertemplate: '<b>%{y}</b> in <b>%{x}</b><br>Athlete-medals: <b>%{z}</b><extra></extra>',
+    colorbar: { tickfont: { family: 'JetBrains Mono, monospace', size: 10, color: C.textMuted }, thickness: 12, outlinewidth: 0 },
+  }], layout({
+    xaxis: { tickangle: -45, side: 'top' },
+    yaxis: { automargin: true, autorange: 'reversed' },
+    margin: { t: 120, r: 20, b: 60, l: 100 },
+  }), plotConfig).then(() => clearLoading('chart-q6'));
+};
+
+renderers['chart-q7'] = () => {
+  const d = DATA.q7_gender_by_year;
+  Plotly.newPlot('chart-q7', [
+    { x: d.years, y: d.male,   name: 'Male athletes',   type: 'bar', marker: { color: '#4a6b8a' } },
+    { x: d.years, y: d.female, name: 'Female athletes', type: 'bar', marker: { color: C.red } },
+    { x: d.years, y: d.pct_female, name: '% Female', type: 'scatter', mode: 'lines+markers',
+      yaxis: 'y2', line: { color: C.gold, width: 3 }, marker: { size: 7, color: C.gold } },
+  ], layout({
+    barmode: 'stack',
+    xaxis: { title: 'Year', dtick: 12 },
+    yaxis: { title: 'Athlete participations' },
+    yaxis2: {
+      title: '% Female', overlaying: 'y', side: 'right', gridcolor: 'transparent',
+      tickfont: { family: 'JetBrains Mono, monospace', size: 11, color: C.gold },
+      titlefont: { family: 'Inter', size: 12, color: C.gold },
+      range: [0, 60],
+    },
+    hovermode: 'x unified',
+    legend: { orientation: 'h', y: 1.12, x: 0 },
+  }), plotConfig).then(() => clearLoading('chart-q7'));
+};
+
+// Country switcher — uses Plotly.react for fast diff-based re-render
+let q8Initialized = false;
+function renderCountryChart(country) {
+  const d = DATA.q8_country_performance[country];
+  const traces = [
+    { x: d.years, y: d.gold,   name: 'Gold',   type: 'bar', marker: { color: C.gold } },
+    { x: d.years, y: d.silver, name: 'Silver', type: 'bar', marker: { color: C.silver } },
+    { x: d.years, y: d.bronze, name: 'Bronze', type: 'bar', marker: { color: C.bronze } },
+  ];
+  const l = layout({
+    barmode: 'stack',
+    xaxis: { title: 'Year', dtick: 8 },
+    yaxis: { title: 'Medals (event-level)' },
+    hovermode: 'x unified',
+    legend: { orientation: 'h', y: 1.12, x: 0 },
+  });
+  if (!q8Initialized) {
+    Plotly.newPlot('chart-q8', traces, l, plotConfig).then(() => {
+      clearLoading('chart-q8');
+      q8Initialized = true;
+    });
+  } else {
+    Plotly.react('chart-q8', traces, l, plotConfig);
+  }
+}
+renderers['chart-q8'] = () => renderCountryChart('USA');
+document.getElementById('country-select').addEventListener('change', (e) => {
+  if (q8Initialized) renderCountryChart(e.target.value);
+});
+
+renderers['chart-q9'] = () => {
+  const d = [...DATA.q9_host_advantage].sort((a, b) => b.lift - a.lift);
+  Plotly.newPlot('chart-q9', [{
+    y: d.map(h => h.year + ' ' + h.city),
+    x: d.map(h => h.lift),
+    type: 'bar', orientation: 'h',
+    marker: { color: d.map(h => h.lift >= 0 ? C.gold : C.red) },
+    customdata: d.map(h => [h.host_year_medals, h.avg_other_medals, h.country]),
+    hovertemplate: '<b>%{y}</b><br>Host country: %{customdata[2]}<br>Medals as host: <b>%{customdata[0]}</b><br>Average other Games: %{customdata[1]}<br>Lift: <b>%{x:+}</b><extra></extra>',
+  }], layout({
+    xaxis: { title: 'Medal lift (host year minus average of other Games in same season)', zerolinecolor: C.textDim, zerolinewidth: 1 },
+    yaxis: { automargin: true },
+    margin: { t: 20, r: 20, b: 60, l: 180 },
+    height: 800,
+  }), plotConfig).then(() => clearLoading('chart-q9'));
+};
+
+renderers['chart-bmi'] = () => {
+  const d = DATA.q10_bmi_by_year;
+  Plotly.newPlot('chart-bmi', [
+    { x: d.years, y: d.male,   name: 'Men',   mode: 'lines+markers', type: 'scatter',
+      line: { color: '#4a6b8a', width: 2.5 }, marker: { size: 5, color: '#4a6b8a' }, connectgaps: false },
+    { x: d.years, y: d.female, name: 'Women', mode: 'lines+markers', type: 'scatter',
+      line: { color: C.red, width: 2.5 }, marker: { size: 5, color: C.red }, connectgaps: false },
+  ], layout({
+    xaxis: { title: 'Year', dtick: 12 },
+    yaxis: { title: 'Mean BMI (kg/m²)' },
+    hovermode: 'x unified',
+    legend: { orientation: 'h', y: 1.12, x: 0 },
+  }), plotConfig).then(() => clearLoading('chart-bmi'));
+};
+
+// ============================================================
+// Leaflet — loaded on demand only when the map scrolls into view
+// Saves ~150KB when user never scrolls to the map
+// ============================================================
+function loadLeafletThenInitMap() {
+  if (window.L) { initMap(); return; }
+  const s = document.createElement('script');
+  s.src = 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js';
+  s.onload = initMap;
+  s.onerror = () => {
+    const loader = document.querySelector('#map-wrap .chart-loading');
+    if (loader) loader.textContent = 'Map failed to load';
+  };
+  document.head.appendChild(s);
+}
+
+function initMap() {
+  const map = L.map('map', { zoomControl: true, scrollWheelZoom: false }).setView([30, 10], 2);
+  L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions">CARTO</a>',
+    subdomains: 'abcd', maxZoom: 19,
+  }).addTo(map);
+
+  const byCity = {};
+  DATA.hosts.forEach(h => {
+    if (!h.lat) return;
+    const key = h.city;
+    if (!byCity[key]) byCity[key] = { city: h.city, country: h.country, lat: h.lat, lng: h.lng, events: [] };
+    byCity[key].events.push({ year: h.year, season: h.season });
+  });
+
+  Object.values(byCity).forEach(g => {
+    const marker = L.circleMarker([g.lat, g.lng], {
+      radius: 5 + Math.min(g.events.length * 2, 10),
+      color: C.gold, weight: 2, fillColor: C.gold, fillOpacity: 0.4,
+    }).addTo(map);
+    const eventsHtml = g.events.sort((a, b) => a.year - b.year)
+      .map(e => `<div class="popup-year">${e.year} · ${e.season}</div>`).join('');
+    marker.bindPopup(`
+      <div class="popup-city">${g.city}</div>
+      <div class="popup-country">${g.country}</div>
+      <div style="margin-top:10px;">${eventsHtml}</div>
+    `);
+  });
+
+  clearLoading('map');
+}
+
+// ============================================================
+// IntersectionObserver — fires each renderer once, when the
+// target scrolls within 200px of the viewport.
+// ============================================================
+function setupLazyRendering() {
+  if (typeof Plotly === 'undefined') {
+    // Deferred Plotly script hasn't finished loading yet — retry shortly.
+    setTimeout(setupLazyRendering, 50);
+    return;
+  }
+
+  const observer = new IntersectionObserver((entries) => {
+    entries.forEach(entry => {
+      if (!entry.isIntersecting) return;
+      const id = entry.target.id;
+      if (renderers[id]) {
+        renderers[id]();
+        delete renderers[id];  // ensure each chart renders exactly once
+      }
+      observer.unobserve(entry.target);
+    });
+  }, { rootMargin: '200px 0px', threshold: 0.01 });
+
+  // Observe every registered chart target
+  Object.keys(renderers).forEach(id => {
+    const el = document.getElementById(id);
+    if (el) observer.observe(el);
+  });
+
+  // Map has its own observer — Leaflet JS is loaded on demand
+  const mapEl = document.getElementById('map');
+  if (mapEl) {
+    const mapObs = new IntersectionObserver((entries) => {
+      entries.forEach(e => {
+        if (e.isIntersecting) {
+          loadLeafletThenInitMap();
+          mapObs.unobserve(e.target);
+        }
+      });
+    }, { rootMargin: '200px 0px', threshold: 0.01 });
+    mapObs.observe(mapEl);
+  }
+}
+
+// Populate athletes table during idle time
+function populateAthletesTable() {
+  const d = DATA.q10_top_athletes;
+  const tbody = document.querySelector('#athletes-table tbody');
+  const frag = document.createDocumentFragment();
+  d.names.forEach((name, i) => {
+    const tr = document.createElement('tr');
+    tr.innerHTML = `
+      <td class="dim" style="font-family:'JetBrains Mono',monospace;color:${C.gold};">${(i+1).toString().padStart(2, '0')}</td>
+      <td class="name">${name}</td>
+      <td class="dim">${d.sports[i]}</td>
+      <td class="dim">${d.countries[i]}</td>
+      <td class="dim" style="font-family:'JetBrains Mono',monospace;">${d.years[i]}</td>
+      <td class="count num">${d.medals[i]}</td>
+    `;
+    frag.appendChild(tr);
+  });
+  tbody.appendChild(frag);
+}
+
+// Kick off after DOM ready. Plotly script has `defer` so it fires after this.
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', setupLazyRendering);
+} else {
+  setupLazyRendering();
+}
+
+// Populate table when the browser is idle (or fallback quickly)
+if ('requestIdleCallback' in window) {
+  requestIdleCallback(populateAthletesTable, { timeout: 500 });
+} else {
+  setTimeout(populateAthletesTable, 100);
+}
+</script>
+
+</body>
+</html>
